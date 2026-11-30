@@ -106,7 +106,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     (permission: string): boolean => {
       // Bypass roles have full access
       if (BYPASS_ROLES.includes(role)) return true;
-      // Waswa AI Console: super admins + internal admins (see waswaAccess.ts).
+      // Waswa AI Console: 3D Services staff the backend lets in (see waswaAccess.ts).
       if (permission === WASWA_CONSOLE_PERMISSION) {
         const accountType = authState.accountType || getCookie("_nvxs_account_type") || "";
         return canOpenWaswaConsole(role, accountType, permissions);

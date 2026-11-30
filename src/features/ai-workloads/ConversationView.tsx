@@ -4,7 +4,7 @@
  * missing knowledge (write a correction), an outdated document, wrong data, or
  * nothing (dismiss).
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { getWaswaConversation, resolveWaswaFeedback } from "../../api/services/waswa.service";
 import type { WaswaConversation, WaswaEvidence, WaswaMessage, WaswaMessageFeedback, WaswaResolution } from "../../api/types";
 import type { AnswerPrefill } from "./AnswerEditor";
@@ -49,11 +49,14 @@ export function ConversationView({ open, conversationUid, focusMessageUid, onClo
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
+  // Only the latest load may land: opening A then B must never show A.
+  const loadSeq = useRef(0);
   const load = () => {
     if (!conversationUid) return;
+    const seq = ++loadSeq.current;
     getWaswaConversation(conversationUid)
-      .then((res) => setConv(res.data))
-      .catch((e) => setError(errText(e)));
+      .then((res) => { if (seq === loadSeq.current) setConv(res.data); })
+      .catch((e) => { if (seq === loadSeq.current) setError(errText(e)); });
   };
 
   useEffect(() => {

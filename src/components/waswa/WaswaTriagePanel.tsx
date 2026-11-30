@@ -54,6 +54,8 @@ interface WaswaTriagePanelProps {
   resources?:        ResourceBar[];
   momoRows?:         MoMoRow[];
   queueItems?:       AiQueueItem[];
+  /** Why the queue could not be loaded; shown instead of "nothing waiting". */
+  queueError?:       string | null;
   onQueueItemClick?: (item: AiQueueItem) => void;
 }
 
@@ -119,6 +121,7 @@ export function WaswaTriagePanel({
   resources         = DEFAULT_RESOURCES,
   momoRows          = DEFAULT_MOMO,
   queueItems        = DEFAULT_QUEUE,
+  queueError        = null,
   onQueueItemClick,
 }: WaswaTriagePanelProps) {
   return (
@@ -150,20 +153,20 @@ export function WaswaTriagePanel({
             </div>
           ))}
         </div>
-        <div className="flex gap-2 mt-3 flex-wrap">
-          <button
+        {(onReviewHitl || onOpenAiConsole) && <div className="flex gap-2 mt-3 flex-wrap">
+          {onReviewHitl && <button
             onClick={onReviewHitl}
             className="h-7 px-3 rounded-full bg-[#34B7F1] text-white text-[10px] font-extrabold border-none cursor-pointer hover:brightness-105 transition-all whitespace-nowrap"
           >
             Review HITL ({hitlCount})
-          </button>
-          <button
+          </button>}
+          {onOpenAiConsole && <button
             onClick={onOpenAiConsole}
             className="h-7 px-3 rounded-full bg-[#25D366] text-[#075E54] text-[10px] font-extrabold border-none cursor-pointer hover:brightness-105 transition-all whitespace-nowrap"
           >
             Open AI Console
-          </button>
-        </div>
+          </button>}
+        </div>}
       </section>
 
       {/* ── Infra Snapshot ──────────────────────────────────────────────────── */}
@@ -210,7 +213,10 @@ export function WaswaTriagePanel({
         <div className="font-extrabold text-[12px] text-[#111B21]">AI Action Queue (HITL/HIC)</div>
 
         <div className="flex flex-col gap-2">
-          {queueItems.length === 0 && (
+          {queueError && (
+            <div className="text-[11px] text-[#B91C1C]">{queueError}</div>
+          )}
+          {queueItems.length === 0 && !queueError && (
             <div className="text-[11px] text-[#667781]">Nothing waiting for review.</div>
           )}
           {queueItems.map((item) => (

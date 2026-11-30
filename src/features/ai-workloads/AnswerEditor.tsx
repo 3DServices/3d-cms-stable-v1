@@ -5,7 +5,7 @@
  * self-approval, approved edits become a new version). This screen shows the
  * rules before they bite and relays the server's message when they do.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   confirmWaswaAnswer,
   createWaswaAnswer,
@@ -31,6 +31,8 @@ interface Props {
   answerUid: string | null;          // null = new correction
   prefill?: AnswerPrefill;
   canApprove: boolean;
+  /** Server-side admin: may edit someone else's draft. */
+  isAdmin: boolean;
   myAccountUid: string | null;
   onClose: () => void;
   onChanged: () => void;             // refresh lists behind the panel
@@ -51,7 +53,7 @@ const formFrom = (a: WaswaAnswer): WaswaAnswerInput => ({
   review_due: a.review_due ?? "",
 });
 
-export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUid, onClose, onChanged }: Props) {
+export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, myAccountUid, onClose, onChanged }: Props) {
   const [uid, setUid] = useState<string | null>(answerUid);
   const [answer, setAnswer] = useState<WaswaAnswer | null>(null);
   const [form, setForm] = useState<WaswaAnswerInput>(BLANK);
@@ -60,9 +62,14 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
   const [info, setInfo] = useState<string | null>(null);
   const [decisionNote, setDecisionNote] = useState("");
   const [retireReason, setRetireReason] = useState("");
+  // Bumped whenever another correction is opened: an action still running
+  // for the previous one must not write its result into this one.
+  const opened = useRef(0);
 
   useEffect(() => {
     if (!open) return;
+    opened.current += 1;
+    setBusy(false);
     setUid(answerUid);
     setError(null);
     setInfo(null);
@@ -92,20 +99,22 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
       setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const run = async (label: string, work: () => Promise<{ data: WaswaAnswer }>) => {
+    const gen = opened.current;
     setBusy(true);
     setError(null);
     setInfo(null);
     try {
       const res = await work();
+      onChanged();
+      if (gen !== opened.current) return;
       setAnswer(res.data);
       setForm(formFrom(res.data));
       setUid(res.data.answer_uid);
       setInfo(label);
-      onChanged();
     } catch (e) {
-      setError(errText(e));
+      if (gen === opened.current) setError(errText(e));
     } finally {
-      setBusy(false);
+      if (gen === opened.current) setBusy(false);
     }
   };
 
@@ -123,7 +132,13 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
   const status = answer?.status;
   const isAuthor = !!answer && !!myAccountUid && answer.authored_by === myAccountUid;
   const loadingAnswer = !!uid && !answer;
-  const editable = !loadingAnswer && (!answer || ["draft", "rejected", "pending", "approved"].includes(status ?? ""));
+  // The server lets only the author or an admin edit an unapproved correction
+  // (anyone may start a new version of an approved one).
+  const mayEdit = !answer || status === "approved" || isAuthor || isAdmin;
+  const editable = mayEdit && !loadingAnswer && (!answer || ["draft", "rejected", "pending", "approved"].includes(status ?? ""));
+  const approvedByMe = !!myAccountUid && !!answer?.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid);
+  // A policy correction is confirmed by someone other than its author.
+  const mayConfirm = canApprove && !(isAuthor && answer?.sensitivity === "policy");
   const dirty = !!answer && (Object.keys(formFrom(answer)) as (keyof WaswaAnswerInput)[])
     .some((k) => (form[k] ?? "") !== (formFrom(answer)[k] ?? ""));
   const due = answer?.review_due && new Date(answer.review_due) <= new Date();
@@ -161,13 +176,13 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
             onClick={() => run("Rejected.", () => decideWaswaAnswer(answer.answer_uid, "reject", decisionNote))}>
             Reject
           </Btn>
-          <Btn kind="primary" disabled={busy}
+          {!approvedByMe && <Btn kind="primary" disabled={busy}
             onClick={() => run("Approval recorded.", () => decideWaswaAnswer(answer.answer_uid, "approve", decisionNote || undefined))}>
             Approve
-          </Btn>
+          </Btn>}
         </>
       )}
-      {answer?.status === "approved" && canApprove && (answer.needs_recheck || due) && (
+      {answer?.status === "approved" && mayConfirm && (answer.needs_recheck || due) && (
         <Btn kind="primary" disabled={busy}
           onClick={() => run("Confirmed — review date moved on.", () => confirmWaswaAnswer(answer.answer_uid, undefined, decisionNote || undefined))}>
           Still correct
@@ -203,6 +218,12 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
       )}
       {answer?.status === "pending" && isAuthor && (
         <Notice>You wrote this, so someone else has to approve it.</Notice>
+      )}
+      {answer?.status === "pending" && approvedByMe && (
+        <Notice>You have approved this. It needs {answer.approvals_required} different approvers.</Notice>
+      )}
+      {answer && !mayEdit && answer.status !== "retired" && (
+        <Notice>Only the author or an administrator can edit this. Reject it with a note, or write your own.</Notice>
       )}
       {answer?.status === "pending" && !canApprove && (
         <Notice>Waiting for someone with the waswa.approve permission.</Notice>
@@ -252,7 +273,7 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, myAccountUi
         </Field>
       </div>
 
-      {answer && (answer.status === "pending" || (answer.status === "approved" && (answer.needs_recheck || due))) && canApprove && (
+      {answer && (answer.status === "pending" || (answer.status === "approved" && (answer.needs_recheck || due) && mayConfirm)) && canApprove && (
         <Field label={answer.status === "pending" ? "Decision note" : "Confirmation note"}
                hint={answer.status === "pending" ? "Required to reject — tell the author what to fix." : undefined}>
           <textarea className={inputCls} rows={2} value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} disabled={busy} />

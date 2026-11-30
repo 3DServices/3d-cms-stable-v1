@@ -5,7 +5,7 @@
  * ON/OFF is remembered per browser. When Waswa is OFF the launcher stays
  * visible (dimmed) so it can be switched back on from the drawer.
  */
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { MODULES } from "../../auth/modules";
 import { WaswaContext, type WaswaApi } from "./WaswaContext";
@@ -41,7 +41,10 @@ export function WaswaProvider({ children }: { children: React.ReactNode }) {
 
   const [on, setOnState] = useState<boolean>(readOn);
   const [isOpen, setIsOpen] = useState(false);
-  const [pending, setPending] = useState<{ text: string; nonce: number } | null>(null);
+  // Questions asked from pages, in order. The drawer sends the first one when
+  // it is free and reports it handled; the next one then moves up.
+  const [queue, setQueue] = useState<{ text: string; nonce: number }[]>([]);
+  const nextNonce = useRef(0);
 
   const setOn = useCallback((value: boolean) => {
     setOnState(value);
@@ -55,7 +58,15 @@ export function WaswaProvider({ children }: { children: React.ReactNode }) {
   const open = useCallback((prompt?: string) => {
     setIsOpen(true);
     const text = prompt?.trim();
-    if (text) setPending({ text, nonce: Date.now() });
+    if (text) {
+      nextNonce.current += 1;
+      const nonce = Date.now() * 1000 + (nextNonce.current % 1000);
+      setQueue((q) => [...q, { text, nonce }]);
+    }
+  }, []);
+
+  const handled = useCallback((nonce: number) => {
+    setQueue((q) => q.filter((p) => p.nonce !== nonce));
   }, []);
 
   const api: WaswaApi = useMemo(() => ({
@@ -98,7 +109,8 @@ export function WaswaProvider({ children }: { children: React.ReactNode }) {
         onClose={() => setIsOpen(false)}
         waswaOn={on}
         onToggleWaswa={() => setOn(!on)}
-        pendingPrompt={pending}
+        pendingPrompt={queue[0] ?? null}
+        onPromptHandled={handled}
         moduleName={moduleName}
       />
     </WaswaContext.Provider>

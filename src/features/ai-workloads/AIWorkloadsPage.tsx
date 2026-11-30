@@ -17,7 +17,7 @@
  * waswa.review to see and write, waswa.approve to sign off. The server
  * enforces them regardless of what this screen shows.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   archiveWaswaConversation,
@@ -68,10 +68,10 @@ const ANSWER_FILTERS = [
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
-/** A reply that is not the console's JSON: route missing, proxy page, crash page. */
-function isMissingEndpoint(e: { status?: number; message?: string } | null | undefined): boolean {
-  if (!e) return false;
-  return e.status === 404 || e.status === 405 || /not JSON|failed to parse/i.test(e.message ?? "");
+/** The API has no such route (HTTP 404/405): the server is not running the
+ * console backend. Any other failure, JSON or not, is a real error to show. */
+function isMissingEndpoint(e: { status?: number } | null | undefined): boolean {
+  return !!e && (e.status === 404 || e.status === 405);
 }
 
 function Stat({ label, value, sub, tone = "#111B21" }: { label: string; value: React.ReactNode; sub?: string; tone?: string }) {
@@ -112,6 +112,8 @@ export function AIWorkloadsPage() {
   // else still needs a second person. The server decides — this only mirrors
   // it so the console doesn't offer a button that would be refused.
   const canSelfApprove = canApprove && summary?.you.can_self_approve === true;
+  // can_self_approve is the server's is_admin: admins may edit others' drafts.
+  const isAdmin = summary?.you.can_self_approve === true;
 
   const loadSummary = useCallback(() => {
     getWaswaSummary()
@@ -128,33 +130,49 @@ export function AIWorkloadsPage() {
   const [answers, setAnswers] = useState<WaswaAnswer[]>([]);
   const [answerFilter, setAnswerFilter] = useState("approved");
   const [answerSearch, setAnswerSearch] = useState("");
+  // What is actually searched: the box, once typing pauses.
+  const [answerQuery, setAnswerQuery] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setAnswerQuery(answerSearch.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [answerSearch]);
   const [convs, setConvs] = useState<WaswaConversationRow[]>([]);
   const [convSurface, setConvSurface] = useState("");
   const [convFlagged, setConvFlagged] = useState(false);
   const [convArchived, setConvArchived] = useState(false);
   const [loading, setLoading] = useState(true);
+  // The tab request in flight. A newer one cancels it, so a slow reply for an
+  // old filter or search can never overwrite the current one.
+  const tabRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => tabRequest.current?.abort(), []);
 
   // State is only set in the promise callbacks, never synchronously, so the
   // effect that calls this does not cascade renders.
   const loadTab = useCallback(() => {
-    const ok = () => { setTabError(null); setLoading(false); };
+    tabRequest.current?.abort();
+    const ctl = new AbortController();
+    tabRequest.current = ctl;
+    const opts = { signal: ctl.signal };
+    const ok = () => { if (ctl.signal.aborted) return; setTabError(null); setLoading(false); };
     const fail = (e: unknown) => {
+      if (ctl.signal.aborted) return;      // superseded: not an error
       // The page banner already explains a missing backend; don't repeat it per tab.
-      setTabError(isMissingEndpoint(e as { status?: number; message?: string }) ? null : errText(e));
+      setTabError(isMissingEndpoint(e as { status?: number }) ? null : errText(e));
       setLoading(false);
     };
     if (tab === "queue") {
-      getWaswaQueue(undefined, 100).then((r) => { setQueue(r.data.items); ok(); }).catch(fail);
+      getWaswaQueue(undefined, 100, 0, opts)
+        .then((r) => { if (ctl.signal.aborted) return; setQueue(r.data.items); ok(); }).catch(fail);
     } else if (tab === "answers") {
-      listWaswaAnswers({ status: answerFilter || undefined, q: answerSearch || undefined, limit: 100 })
-        .then((r) => { setAnswers(r.data.answers); ok(); }).catch(fail);
+      listWaswaAnswers({ status: answerFilter || undefined, q: answerQuery || undefined, limit: 100 }, opts)
+        .then((r) => { if (ctl.signal.aborted) return; setAnswers(r.data.answers); ok(); }).catch(fail);
     } else if (tab === "conversations") {
-      getWaswaConversations({ surface: convSurface || undefined, flagged: convFlagged, archived: convArchived, limit: 50 })
-        .then((r) => { setConvs(r.data.conversations); ok(); }).catch(fail);
+      getWaswaConversations({ surface: convSurface || undefined, flagged: convFlagged, archived: convArchived, limit: 50 }, opts)
+        .then((r) => { if (ctl.signal.aborted) return; setConvs(r.data.conversations); ok(); }).catch(fail);
     } else {
       setTimeout(ok, 0);    // DocumentsTab loads its own data
     }
-  }, [tab, answerFilter, answerSearch, convSurface, convFlagged, convArchived]);
+  }, [tab, answerFilter, answerQuery, convSurface, convFlagged, convArchived]);
 
   const refreshAll = useCallback(() => {
     setTabInfo(null);
@@ -254,7 +272,10 @@ export function AIWorkloadsPage() {
       case "recheck":
         return (
           <>
-            {canApprove && (
+            {/* The server refuses the author of a policy correction; queue rows
+                don't say which kind this is, so the author confirms from the
+                editor, which does. */}
+            {canApprove && !mine(item.owner) && (
               <Btn kind="primary" disabled={busy}
                 onClick={() => act(row, () => confirmWaswaAnswer(item.item_uid), `${short(item.title)} confirmed; review date moved on.`)}>
                 Still correct
@@ -299,7 +320,8 @@ export function AIWorkloadsPage() {
             Submit
           </Btn>
         )}
-        {a.status === "pending" && canApprove && !isAuthor && (
+        {a.status === "pending" && canApprove && !isAuthor
+          && !a.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid) && (
           <>
             <Btn kind="primary" disabled={busy}
               onClick={() => act(row, () => decideWaswaAnswer(a.answer_uid, "approve"), `Approval recorded for ${q}.`)}>
@@ -609,6 +631,7 @@ export function AIWorkloadsPage() {
         answerUid={editor.uid}
         prefill={editor.prefill}
         canApprove={canApprove}
+        isAdmin={isAdmin}
         myAccountUid={myAccountUid}
         onClose={() => setEditor({ open: false, uid: null })}
         onChanged={refreshAll}

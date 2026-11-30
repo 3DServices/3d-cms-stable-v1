@@ -22,6 +22,7 @@
  */
 import React, { useState, useRef, useEffect } from "react";
 import { sendWaswaMessage, sendWaswaFeedback } from "../../api/services/waswa.service";
+import { ApiError } from "../../api/types";
 import type { WaswaVerdict, WaswaVerifiedRef } from "../../api/types";
 
 export interface ChatMessage {
@@ -44,6 +45,8 @@ interface WaswaDrawerProps {
   quickActions?: { id: string; label: string; onClick?: () => void }[];
   /** Ask this as soon as it changes (nonce) and the drawer is open. */
   pendingPrompt?: { text: string; nonce: number } | null;
+  /** Told when pendingPrompt has been sent, so the next queued one can follow. */
+  onPromptHandled?: (nonce: number) => void;
   /** The CMS screen the user is on — sent with each question as context. */
   moduleName?: string | null;
 }
@@ -61,7 +64,14 @@ const DEFAULT_QUICK_ACTIONS = [
   { id: "approval", label: "Who signs off an installation?" },
 ];
 
+/** How long to wait for a reply. A turn that looks several things up can take
+ *  a while; past this the question is given back with Retry. */
+const REPLY_TIMEOUT_MS = 120_000;
+
 function errorText(err: unknown): string {
+  if (err instanceof DOMException && err.name === "AbortError") {
+    return "Waswa is taking too long to answer. Please try again.";
+  }
   if (err && typeof err === "object" && "message" in err) {
     return String((err as { message: string }).message);
   }
@@ -75,6 +85,7 @@ export function WaswaDrawer({
   onToggleWaswa,
   quickActions  = DEFAULT_QUICK_ACTIONS,
   pendingPrompt = null,
+  onPromptHandled,
   moduleName    = null,
 }: WaswaDrawerProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
@@ -86,6 +97,12 @@ export function WaswaDrawer({
   const bottomRef = useRef<HTMLDivElement>(null);
   // Bumped by New: a reply for an older chat is dropped when it arrives.
   const chatGen = useRef(0);
+  // Set by New: the next question starts a new conversation on the server,
+  // rather than resuming the one the person just left.
+  const startFresh = useRef(false);
+  // The request in flight, so New (or closing for good) can cancel it.
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   useEffect(() => {
     if (open) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -103,14 +120,19 @@ export function WaswaDrawer({
       : [...prev, { id, role: "user", text }]);
     setInput("");
     setSending(true);
+    const controller = new AbortController();
+    inFlight.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), REPLY_TIMEOUT_MS);
     try {
       const res = await sendWaswaMessage({
         message: text,
         conversation_uid: conversationUid,
         module: moduleName ?? undefined,
-      });
+        new_conversation: (startFresh.current && !conversationUid) || undefined,
+      }, { signal: controller.signal });
       if (gen !== chatGen.current) return;
       const data = res.data;
+      startFresh.current = false;
       if (data.conversation_uid) setConversationUid(data.conversation_uid);
       setMessages((prev) => [...prev, {
         id: `${id}-reply`,
@@ -121,10 +143,20 @@ export function WaswaDrawer({
       }]);
     } catch (err) {
       if (gen !== chatGen.current) return;
+      // A failed turn may still have opened the conversation; a retry joins it.
+      const opened = err instanceof ApiError
+        ? (err.apiData as { conversation_uid?: string } | undefined)?.conversation_uid
+        : undefined;
+      if (opened) {
+        setConversationUid(opened);
+        startFresh.current = false;
+      }
       setMessages((prev) => [...prev, {
         id: `${id}-err`, role: "ai", text: errorText(err), error: true, retryText: text,
       }]);
     } finally {
+      window.clearTimeout(timer);
+      if (inFlight.current === controller) inFlight.current = null;
       if (gen === chatGen.current) setSending(false);
     }
   };
@@ -139,7 +171,8 @@ export function WaswaDrawer({
     if (!waswaOn || sending) return;         // retried when these change
     handledNonce.current = pendingPrompt.nonce;
     void sendRef.current(pendingPrompt.text);
-  }, [open, pendingPrompt, waswaOn, sending]);
+    onPromptHandled?.(pendingPrompt.nonce);
+  }, [open, pendingPrompt, waswaOn, sending, onPromptHandled]);
 
   const rate = async (msg: ChatMessage, verdict: WaswaVerdict, note?: string) => {
     if (!msg.messageUid) return;
@@ -158,6 +191,9 @@ export function WaswaDrawer({
 
   const newChat = () => {
     chatGen.current += 1;
+    inFlight.current?.abort();
+    inFlight.current = null;
+    startFresh.current = true;
     setSending(false);
     setMessages([GREETING]);
     setConversationUid(null);

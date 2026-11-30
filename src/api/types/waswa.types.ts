@@ -30,6 +30,8 @@ export interface WaswaChatRequest {
   conversation_uid?: string | null;
   /** CMS screen the question came from, e.g. "Billing" — context only. */
   module?: string;
+  /** Start a new conversation instead of resuming the last one ("New chat"). */
+  new_conversation?: boolean;
 }
 
 export interface WaswaChatReply {

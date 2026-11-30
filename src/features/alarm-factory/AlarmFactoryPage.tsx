@@ -485,9 +485,10 @@ export function AlarmFactoryPage() {
         onToggleWaswa={waswa.toggle}
         hitlCount={waswaQueue.count}
         queueItems={waswaQueue.items.map((i) => i.card)}
-        onQueueItemClick={() => navigate("/ai?tab=queue")}
-        onReviewHitl={() => navigate("/ai?tab=queue")}
-        onOpenAiConsole={() => navigate("/ai")}
+        queueError={waswaQueue.error}
+        onQueueItemClick={waswaQueue.allowed ? () => navigate("/ai?tab=queue") : undefined}
+        onReviewHitl={waswaQueue.allowed ? () => navigate("/ai?tab=queue") : undefined}
+        onOpenAiConsole={waswaQueue.allowed ? () => navigate("/ai") : undefined}
         onViewAuditProof={() => navigate("/audit")}
       />
 

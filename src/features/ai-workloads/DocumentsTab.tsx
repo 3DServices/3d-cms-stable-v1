@@ -12,7 +12,7 @@
  * Currency amounts are withheld on upload (Waswa never states prices); the
  * upload result says what was withheld.
  */
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   getWaswaAuthorityLevels,
   getWaswaSource,
@@ -297,17 +297,21 @@ function DocumentPanel({
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState({ title: "", document_type: "other", authority_level: 4, version_label: "" });
 
+  // Only the latest load may land: opening A then B must never show A.
+  const loadSeq = useRef(0);
   const load = useCallback(() => {
     if (!sourceUid) return;
+    const seq = ++loadSeq.current;
     getWaswaSource(sourceUid)
       .then((r) => {
+        if (seq !== loadSeq.current) return;
         setDoc(r.data);
         setEdit({
           title: r.data.title, document_type: r.data.document_type ?? "other",
           authority_level: r.data.authority_level, version_label: r.data.version_label ?? "",
         });
       })
-      .catch((e) => setError(errText(e)));
+      .catch((e) => { if (seq === loadSeq.current) setError(errText(e)); });
   }, [sourceUid]);
 
   useEffect(() => {

@@ -4,12 +4,14 @@
  * Reads GET /assistant/console/queue (the oldest `limit` items) and
  * /assistant/console/summary (the true total), and returns the cards in the shape
  * WaswaTriagePanel already renders (AiQueueItem). Refreshes every
- * `intervalMs` (default 60s).
+ * `intervalMs` (default 60s) while the tab is visible, and once on coming back
+ * to it. A poll is skipped while the previous one is still running.
  *
  * A 403 is not an error here: it means this person does not hold
- * waswa.review, so `allowed` is false and the panel shows nothing to do.
+ * waswa.review, so `allowed` is false, polling stops and the panel shows
+ * nothing to do. Any other failure is in `error`.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getWaswaQueue, getWaswaSummary } from "../api/services/waswa.service";
 import type { WaswaQueueItem } from "../api/types";
 
@@ -29,7 +31,12 @@ export function useWaswaQueue(limit = 8, intervalMs = 60_000): WaswaQueueState {
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState<string | null>(null);
 
+  const inFlight = useRef(false);
+
   const refresh = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setLoading(true);
     Promise.all([getWaswaQueue(undefined, limit), getWaswaSummary()])
       .then(([queue, summary]) => {
         setItems(queue.data.items);
@@ -42,19 +49,30 @@ export function useWaswaQueue(limit = 8, intervalMs = 60_000): WaswaQueueState {
           setAllowed(false);
           setItems([]);
           setCount(0);
+          setError(null);
         } else {
           setError(err?.message ?? "Could not load the Waswa queue");
         }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        inFlight.current = false;
+        setLoading(false);
+      });
   }, [limit]);
 
+  // Polling stops for good once the server says this person has no access.
   useEffect(() => {
-    refresh();
+    if (!allowed) return;
+    const poll = () => { if (!document.hidden) refresh(); };
+    poll();
     if (!intervalMs) return;
-    const timer = window.setInterval(refresh, intervalMs);
-    return () => window.clearInterval(timer);
-  }, [refresh, intervalMs]);
+    const timer = window.setInterval(poll, intervalMs);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [refresh, intervalMs, allowed]);
 
   return { items, count, allowed, loading, error, refresh };
 }
