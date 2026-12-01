@@ -323,8 +323,12 @@ function DocumentPanel({
   const act = async (label: string, work: () => Promise<unknown>) => {
     setBusy(true); setError(null); setInfo(null);
     try {
-      await work();
-      setInfo(label);
+      const res = await work();
+      // Taking a live version back hands the document to the version it
+      // replaced (backend K6 fix): say so, or it looks as if it is gone.
+      const revived = (res as { data?: { previous_version_live_again?: string | null } } | undefined)
+        ?.data?.previous_version_live_again;
+      setInfo(revived ? `${label} The previous version, "${revived}", is live again.` : label);
       onChanged();
       load();
     } catch (e) {

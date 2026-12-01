@@ -255,6 +255,8 @@ export interface WaswaPassage {
 }
 
 export interface WaswaSourceDetail extends WaswaSource {
+  /** Set by remove / reject: the title of the earlier version that is live again. */
+  previous_version_live_again?: string | null;
   document_date: string | null;
   country_scope: string | null;
   stored_path: string | null;
