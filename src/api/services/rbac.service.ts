@@ -33,6 +33,9 @@ import type {
   UpdatePermissionRequest,
   DeletePermissionRequest,
   RbacStats,
+  CustomerRole,
+  ClientTeam,
+  ClientTeamSummary,
 } from "../types";
 
 /** List all roles for a given account root. */
@@ -228,4 +231,26 @@ export function getRoleUserCounts(opts?: RequestOptions): Promise<ApiResponse<Re
 /** Get role count per permission (keyed by permission_uid). */
 export function getPermissionRoleCounts(opts?: RequestOptions): Promise<ApiResponse<Record<string, number>>> {
   return get<Record<string, number>>(ENDPOINTS.RBAC.STATS_PERM_ROLE_COUNTS, opts);
+}
+
+/** The OLIWA team roles a customer login can hold (fixed by the platform). */
+export function getCustomerRoles(
+  opts?: RequestOptions,
+): Promise<ApiResponse<CustomerRole[]>> {
+  return get<CustomerRole[]>(ENDPOINTS.RBAC.CUSTOMER_ROLES, opts);
+}
+
+/** One client's logins, their roles, and how many active administrators it has. */
+export function getClientTeam(
+  clientUid: string,
+  opts?: RequestOptions,
+): Promise<ApiResponse<ClientTeam>> {
+  return get<ClientTeam>(`${ENDPOINTS.RBAC.CLIENT_TEAM}/${encodeURIComponent(clientUid)}/team`, opts);
+}
+
+/** Every client with its number of logins, active administrators and logins on older roles. */
+export function getClientTeamSummary(
+  opts?: RequestOptions,
+): Promise<ApiResponse<ClientTeamSummary[]>> {
+  return get<ClientTeamSummary[]>(ENDPOINTS.RBAC.CLIENT_TEAM_SUMMARY, opts);
 }

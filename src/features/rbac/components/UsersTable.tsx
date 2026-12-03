@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { roleLabel } from "../customerRoles";
 
 export interface UserRow {
   account_uid: string;
@@ -50,7 +51,8 @@ export function UsersTable({ users, onSelect, selectedId, roles }: Props) {
     return true;
   });
 
-  const uniqueRoles = roles.length > 0 ? roles : [...new Set(users.map((u) => u.account_role).filter(Boolean))];
+  // CMS roles plus any role users hold that isn't one (e.g. OLIWA team roles).
+  const uniqueRoles = [...new Set([...roles, ...users.map((u) => u.account_role).filter(Boolean)])];
 
   return (
     <div className="bg-white border border-[#E9EDEF] rounded-xl overflow-hidden">
@@ -96,7 +98,7 @@ export function UsersTable({ users, onSelect, selectedId, roles }: Props) {
           >
             <option value="all">All Roles</option>
             {uniqueRoles.sort().map((r) => (
-              <option key={r} value={r}>{r}</option>
+              <option key={r} value={r}>{roleLabel(r)}</option>
             ))}
           </select>
           {(typeFilter !== "all" || statusFilter !== "all" || roleFilter !== "all") && (
@@ -150,7 +152,7 @@ export function UsersTable({ users, onSelect, selectedId, roles }: Props) {
                     </td>
                     <td className="px-3 py-2.5">
                       <span className="bg-[#F0F2F5] px-2 py-0.5 rounded-full text-[10px] font-black text-[#111B21]">
-                        {u.account_role}
+                        {roleLabel(u.account_role)}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">

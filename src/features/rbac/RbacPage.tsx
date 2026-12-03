@@ -14,6 +14,8 @@ import type { RbacRole, RbacPermission } from "../../api";
 import { PermissionGate } from "../../auth/PermissionGate";
 import { usePermissionGuard } from "../../auth/usePermissionGuard";
 import { RolesTable } from "./components/RolesTable";
+import { CustomerRolesCard } from "./components/CustomerRolesCard";
+import { ClientTeamsTab } from "./components/ClientTeamsTab";
 import { PermissionSetsTable } from "./components/PermissionSetsTable";
 import { UsersTable, type UserRow } from "./components/UsersTable";
 import { UserDetailBlade } from "./components/UserDetailBlade";
@@ -30,7 +32,7 @@ import type { PermissionSet } from "./components/PermissionSetsTable";
 // import type { RoleTemplate } from "./components/RoleTemplatesTable";
 
 // ─── Section Tabs ────────────────────────────────────────────────────────────
-const SECTION_TABS = ["Users", "Roles", "Permission Sets" /*, "Object ACLs", "Policies", "Role Templates" */] as const;
+const SECTION_TABS = ["Users", "Client Teams", "Roles", "Permission Sets" /*, "Object ACLs", "Policies", "Role Templates" */] as const;
 type SectionTab = typeof SECTION_TABS[number];
 
 // ─── Helpers: map backend → frontend types ──────────────────────────────────
@@ -115,6 +117,10 @@ export function RbacPage() {
   const [usersLoading, setUsersLoading] = useState(true);
   const [userBladeOpen, setUserBladeOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
+
+  // ── Client Teams tab ─────────────────────────────────────────────────────
+  const [teamClientUid, setTeamClientUid] = useState<string | null>(null);
+  const [clientTeamsReload, setClientTeamsReload] = useState(0);
 
   // ── API state: Stats KPIs ──────────────────────────────────────────────
   const [statsLoading, setStatsLoading] = useState(true);
@@ -333,11 +339,12 @@ export function RbacPage() {
                   if (sectionTab === "Users") { refreshUsers(); refreshStats(); }
                   else if (sectionTab === "Roles") { refreshRoles(); refreshStats(); }
                   else if (sectionTab === "Permission Sets") { refreshPermissions(); refreshStats(); }
+                  else if (sectionTab === "Client Teams") { setClientTeamsReload((k) => k + 1); }
                 }}
-                disabled={sectionTab === "Users" ? usersLoading : sectionTab === "Roles" ? rolesLoading : permsLoading}
+                disabled={sectionTab === "Users" ? usersLoading : sectionTab === "Roles" ? rolesLoading : sectionTab === "Permission Sets" ? permsLoading : false}
                 className="h-8 px-3 rounded-lg bg-[#F0F2F5] border border-[#E9EDEF] text-[11px] font-black text-[#667781] cursor-pointer hover:bg-[#E9EDEF] disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
               >
-                {(sectionTab === "Users" ? usersLoading : sectionTab === "Roles" ? rolesLoading : permsLoading) ? "Refreshing..." : "Refresh"}
+                {(sectionTab === "Users" ? usersLoading : sectionTab === "Roles" ? rolesLoading : sectionTab === "Permission Sets" ? permsLoading : false) ? "Refreshing..." : "Refresh"}
               </button>
             </div>
           </div>
@@ -353,6 +360,18 @@ export function RbacPage() {
                   roles={roles.map(r => r.name)}
                 />
           )}
+
+          {sectionTab === "Client Teams" && (
+            <ClientTeamsTab
+              search={searchQuery}
+              selectedClientUid={teamClientUid}
+              onSelectClient={setTeamClientUid}
+              reloadSignal={clientTeamsReload}
+              onChanged={refreshUsers}
+            />
+          )}
+
+          {sectionTab === "Roles" && <CustomerRolesCard />}
 
           {sectionTab === "Roles" && (
             rolesLoading
@@ -470,6 +489,12 @@ export function RbacPage() {
           user={selectedUser}
           onClose={() => { setUserBladeOpen(false); setSelectedUser(null); }}
           onUserUpdated={refreshUsers}
+          onOpenClientTeam={(clientUid) => {
+            setTeamClientUid(clientUid);
+            setSectionTab("Client Teams");
+            setUserBladeOpen(false);
+            setSelectedUser(null);
+          }}
         />
       )}
 

@@ -144,6 +144,52 @@ export interface DeletePermissionRequest {
   deleted_by: string;
 }
 
+// ── OLIWA customer team roles (GET /rbac/customer-roles) ─────────────────────
+
+/** A role a customer's login can hold. Fixed by the platform, not in dll_roles. */
+export interface CustomerRole {
+  role: string;            // customer_tracker | client_admin | client_operator | client_viewer
+  label: string;           // Original login | Administrator | Operator | Viewer
+  description: string;
+  manages_team: boolean;
+}
+
+// ── A client's team (GET /rbac/clients/{client_uid}/team) ──────────────────
+
+export interface ClientTeamMember {
+  account_uid: string;
+  display_name: string;
+  username: string;
+  email: string;
+  account_type: string;
+  role: string;
+  role_label: string;
+  /** false for an older role (e.g. "admin", "Final Tester") that still works */
+  is_team_role: boolean;
+  manages_team: boolean;
+  status: string;
+  date_created: string;
+  last_login_at: string | null;
+}
+
+export interface ClientTeam {
+  client_uid: string;
+  client_name: string;
+  active_admins: number;
+  members: ClientTeamMember[];
+  roles: CustomerRole[];
+}
+
+/** One client in GET /rbac/clients/team-summary. Deactivated logins are not counted. */
+export interface ClientTeamSummary {
+  client_uid: string;
+  client_name: string;
+  logins: number;
+  active_admins: number;
+  /** Logins still holding a role from before the team roles (e.g. "admin", "Final Tester"). */
+  older_roles: number;
+}
+
 // ── RBAC Stats ──────────────────────────────────────────────────────────────
 
 export interface RbacStats {

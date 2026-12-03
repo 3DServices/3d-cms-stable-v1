@@ -1,21 +1,25 @@
 import { useEffect, useState } from "react";
-import { getAllRoles, setUserAction, adminResetPassword, assignUserRole } from "../../../api";
-import type { RbacRole } from "../../../api";
+import { getAllRoles, getCustomerRoles, setUserAction, adminResetPassword, assignUserRole } from "../../../api";
+import type { CustomerRole, RbacRole } from "../../../api";
 import { useAuth } from "../../../auth/AuthContext";
 import { PermissionGate } from "../../../auth/PermissionGate";
 import type { UserRow } from "./UsersTable";
+import { isCustomerAccountType, isCustomerRole, roleLabel } from "../customerRoles";
 
 interface Props {
   user: UserRow;
   onClose: () => void;
   onUserUpdated: () => void;
+  /** Opens the Client Teams tab on this customer's company. */
+  onOpenClientTeam?: (clientUid: string) => void;
 }
 
-export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
+export function UserDetailBlade({ user, onClose, onUserUpdated, onOpenClientTeam }: Props) {
   const { state: { accountUid } } = useAuth();
 
   // ── Role change state ────────────────────────────────────────────────────
   const [roles, setRoles] = useState<RbacRole[]>([]);
+  const [customerRoles, setCustomerRoles] = useState<CustomerRole[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
   const [showRoleChanger, setShowRoleChanger] = useState(false);
   const [newRole, setNewRole] = useState("");
@@ -36,16 +40,23 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
   // ── Feedback ─────────────────────────────────────────────────────────────
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; msg: string } | null>(null);
 
-  // Fetch roles on mount
+  const isClient = isCustomerAccountType(user.account_type);
+
+  // Fetch the roles this login can be given: a customer login gets an OLIWA
+  // team role (fixed by the platform), a staff login a CMS role.
   useEffect(() => {
     setRolesLoading(true);
-    getAllRoles("engine")
-      .then((res) => setRoles(res.data))
-      .catch(() => {})
-      .finally(() => setRolesLoading(false));
-  }, []);
+    const load = isClient
+      ? getCustomerRoles().then((res) => setCustomerRoles(res.data ?? []))
+      : getAllRoles("engine").then((res) => setRoles((res.data ?? []).filter((r) => !isCustomerRole(r.role_name))));
+    load.catch(() => {}).finally(() => setRolesLoading(false));
+  }, [isClient]);
 
-  const isClient = user.account_type === "client" || user.account_type === "Customer";
+  const roleOptions: { value: string; label: string; description?: string }[] = isClient
+    ? customerRoles.map((r) => ({ value: r.role, label: r.label, description: r.description }))
+    : roles.map((r) => ({ value: r.role_name, label: r.role_name, description: r.role_description }));
+  const chosenOption = roleOptions.find((o) => o.value === newRole);
+  const hasOlderRole = isClient && !isCustomerRole(user.account_role);
   const isActive = user.access_status === "active";
 
   // ── Handlers ─────────────────────────────────────────────────────────────
@@ -74,7 +85,7 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
         role_name: newRole,
         updated_by: accountUid ?? "system",
       });
-      setFeedback({ type: "success", msg: `Role changed to "${newRole}" successfully.` });
+      setFeedback({ type: "success", msg: `Role changed to "${chosenOption?.label ?? newRole}" successfully.` });
       setShowRoleChanger(false);
       onUserUpdated();
     } catch (err: any) {
@@ -182,9 +193,15 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-[#667781]">Role</span>
             <span className="bg-[#F0F2F5] px-2 py-0.5 rounded-full text-[10px] font-black text-[#111B21]">
-              {user.account_role}
+              {roleLabel(user.account_role)}
             </span>
           </div>
+          {hasOlderRole && (
+            <div className="px-2 py-1.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-[10px] text-[#92400E]">
+              "{user.account_role}" is an older role. It still works; use Change Role to give this
+              login an OLIWA team role (Original login, Administrator, Operator or Viewer).
+            </div>
+          )}
           {user.billing_type && (
             <InfoRow label="Billing" value={user.billing_type} />
           )}
@@ -196,6 +213,22 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
           )}
         </div>
 
+        {/* OLIWA team: the whole company's logins are managed on the Client Teams tab */}
+        {isClient && user.primary_account && onOpenClientTeam && (
+          <button
+            onClick={() => onOpenClientTeam(user.primary_account)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#E9EDEF] text-left cursor-pointer hover:border-[#128C7E] transition-all"
+          >
+            <span className="min-w-0">
+              <span className="block text-[11px] font-black text-[#667781] uppercase tracking-wide">OLIWA Team</span>
+              <span className="block text-[12px] font-black text-[#111B21] truncate">
+                {user.primary_account_name || user.primary_account}
+              </span>
+            </span>
+            <span className="shrink-0 text-[11px] font-black text-[#128C7E]">Open team &rarr;</span>
+          </button>
+        )}
+
         {/* ── Actions ───────────────────────────────────────────────────── */}
         <div className="bg-[#F8FAFC] border border-[#E9EDEF] rounded-xl p-3 flex flex-col gap-2">
           <div className="text-[11px] font-black text-[#667781] uppercase tracking-wide">Actions</div>
@@ -203,10 +236,12 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
           {/* Change Role */}
           <PermissionGate permission="rbac.manage">
             {!showRoleChanger ? (
-              <ActionBtn label="Change Role" onClick={() => { setShowRoleChanger(true); setNewRole(user.account_role); }} />
+              <ActionBtn label="Change Role" onClick={() => { setShowRoleChanger(true); setNewRole(hasOlderRole ? "" : user.account_role); }} />
             ) : (
               <div className="flex flex-col gap-2 p-2 rounded-lg border border-[#E9EDEF] bg-white">
-                <div className="text-[11px] font-black text-[#111B21]">Assign new role</div>
+                <div className="text-[11px] font-black text-[#111B21]">
+                  {isClient ? "Assign an OLIWA team role" : "Assign new role"}
+                </div>
                 {rolesLoading ? (
                   <div className="text-[11px] text-[#667781]">Loading roles...</div>
                 ) : (
@@ -215,10 +250,14 @@ export function UserDetailBlade({ user, onClose, onUserUpdated }: Props) {
                     onChange={(e) => setNewRole(e.target.value)}
                     className="h-8 px-2 rounded-md border border-[#E9EDEF] text-[12px] text-[#111B21] bg-white outline-none"
                   >
-                    {roles.map((r) => (
-                      <option key={r.role_uid} value={r.role_name}>{r.role_name}</option>
+                    {!chosenOption && <option value="">-- Choose a role --</option>}
+                    {roleOptions.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </select>
+                )}
+                {chosenOption?.description && (
+                  <div className="text-[10px] text-[#667781]">{chosenOption.description}</div>
                 )}
                 <div className="flex gap-2">
                   <button

@@ -129,6 +129,9 @@ export const ENDPOINTS = {
     STATS_CLIENT_USERS:      "/rbac/stats/client-users",
     STATS_ROLE_USER_COUNTS:  "/rbac/stats/role-user-counts",
     STATS_PERM_ROLE_COUNTS:  "/rbac/stats/permission-role-counts",
+    CUSTOMER_ROLES:          "/rbac/customer-roles",   // GET  OLIWA team roles a customer login can hold
+    CLIENT_TEAM:             "/rbac/clients",          // GET  append /{client_uid}/team
+    CLIENT_TEAM_SUMMARY:     "/rbac/clients/team-summary", // GET  every client: logins, active admins, older roles
   },
   AUTH: {
     LOGIN:          "/users/auth",

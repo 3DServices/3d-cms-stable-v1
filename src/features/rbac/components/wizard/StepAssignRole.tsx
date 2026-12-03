@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { getAllUsers, getAllRoles, getAllPermissions, assignUserRole } from "../../../../api";
-import type { UserAccount, RbacRole, RbacPermission } from "../../../../api";
+import { getAllUsers, getAllRoles, getAllPermissions, assignUserRole, getCustomerRoles } from "../../../../api";
+import type { UserAccount, RbacRole, RbacPermission, CustomerRole } from "../../../../api";
+import { isCustomerAccountType, isCustomerRole, roleLabel } from "../../customerRoles";
 import { useAuth } from "../../../../auth/AuthContext";
 import { MSection, StepSuccessBanner, ErrorBanner, SELECT_CLS, BTN_PRIMARY } from "./WizardShared";
 
@@ -18,6 +19,9 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
 
   const [selectedUserUid, setSelectedUserUid] = useState(preSelectedUserUid ?? "");
   const [selectedRoleUid, setSelectedRoleUid] = useState("");
+  // A customer login gets an OLIWA team role instead (fixed by the platform).
+  const [customerRoles, setCustomerRoles] = useState<CustomerRole[]>([]);
+  const [selectedCustomerRole, setSelectedCustomerRole] = useState("");
   const [rolePermUids, setRolePermUids] = useState<Set<string>>(new Set());
 
   const [usersLoading, setUsersLoading] = useState(false);
@@ -38,9 +42,12 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
       .catch(() => setUsers([]))
       .finally(() => setUsersLoading(false));
     getAllRoles("engine")
-      .then((res) => setRoles(res.data))
+      .then((res) => setRoles((res.data ?? []).filter((r) => !isCustomerRole(r.role_name))))
       .catch(() => setRoles([]))
       .finally(() => setRolesLoading(false));
+    getCustomerRoles()
+      .then((res) => setCustomerRoles(res.data ?? []))
+      .catch(() => setCustomerRoles([]));
     getAllPermissions("engine")
       .then((res) => setPermissions(res.data))
       .catch(() => setPermissions([]))
@@ -61,9 +68,16 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
     }
   }, [selectedRoleUid, roles]);
 
+  const selectedUser = users.find((u) => u.account_uid === selectedUserUid);
+  const forCustomer = isCustomerAccountType(selectedUser?.account_type);
+  const chosenCustomerRole = customerRoles.find((r) => r.role === selectedCustomerRole);
+
   async function handleSubmit() {
-    if (!selectedUserUid || !selectedRoleUid) return;
-    const role = roles.find((r) => r.role_uid === selectedRoleUid);
+    if (!selectedUserUid) return;
+    const staffRole = roles.find((r) => r.role_uid === selectedRoleUid);
+    const role = forCustomer
+      ? (chosenCustomerRole ? { role_name: chosenCustomerRole.role, label: chosenCustomerRole.label } : null)
+      : (staffRole ? { role_name: staffRole.role_name, label: staffRole.role_name } : null);
     if (!role) return;
 
     setSubmitting(true);
@@ -75,7 +89,7 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
         updated_by: accountUid ?? "system",
       });
       const user = users.find((u) => u.account_uid === selectedUserUid);
-      setSuccess(`Role "${role.role_name}" assigned to ${user?.account_name ?? selectedUserUid} successfully.`);
+      setSuccess(`Role "${role.label}" assigned to ${user?.account_name ?? selectedUserUid} successfully.`);
       onSuccess();
     } catch (err: any) {
       setError(err?.apiMessage ?? err?.message ?? "Failed to assign role");
@@ -104,7 +118,7 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
       u.email?.toLowerCase().includes(userSearch.toLowerCase())
   );
 
-  const canSubmit = selectedUserUid && selectedRoleUid && !submitting;
+  const canSubmit = selectedUserUid && (forCustomer ? selectedCustomerRole : selectedRoleUid) && !submitting;
 
   return (
     <div>
@@ -151,7 +165,7 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
                       </div>
                     </div>
                     <div className="text-[10px] text-[#667781] shrink-0">
-                      <span className="bg-[#F0F2F5] px-1.5 py-0.5 rounded-full font-black">{u.account_role}</span>
+                      <span className="bg-[#F0F2F5] px-1.5 py-0.5 rounded-full font-black">{roleLabel(u.account_role)}</span>
                     </div>
                   </label>
                 ))
@@ -163,7 +177,22 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
 
       {/* Select Role */}
       <MSection title="2. Select Role">
-        {rolesLoading ? (
+        {forCustomer ? (
+          <div className="flex flex-col gap-2">
+            <div className="text-[11px] text-[#667781] px-1">
+              This is a customer login, so it gets an OLIWA team role.
+            </div>
+            <select value={selectedCustomerRole} onChange={(e) => setSelectedCustomerRole(e.target.value)} className={SELECT_CLS}>
+              <option value="">-- Select a role --</option>
+              {customerRoles.map((r) => (
+                <option key={r.role} value={r.role}>{r.label}</option>
+              ))}
+            </select>
+            {chosenCustomerRole && (
+              <div className="text-[11px] text-[#667781] px-1">{chosenCustomerRole.description}</div>
+            )}
+          </div>
+        ) : rolesLoading ? (
           <div className="text-[12px] text-[#667781]">Loading roles...</div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -183,8 +212,14 @@ export function StepAssignRole({ preSelectedUserUid, onSuccess, onClose }: Props
       </MSection>
 
       {/* Role Permissions (read-only) */}
-      <MSection title={`3. Role Permissions (${rolePermCount} included)`}>
-        {permsLoading ? (
+      <MSection title={forCustomer ? "3. What this role can do" : `3. Role Permissions (${rolePermCount} included)`}>
+        {forCustomer ? (
+          <div className="text-[12px] text-[#667781] text-center py-4">
+            {chosenCustomerRole
+              ? `${chosenCustomerRole.description} OLIWA team roles are fixed by the platform; they have no permission set to edit.`
+              : "Select a role above to see what it can do"}
+          </div>
+        ) : permsLoading ? (
           <div className="text-[12px] text-[#667781] text-center py-4">Loading permissions...</div>
         ) : !selectedRoleUid ? (
           <div className="text-[12px] text-[#667781] text-center py-4">Select a role above to see its permissions</div>

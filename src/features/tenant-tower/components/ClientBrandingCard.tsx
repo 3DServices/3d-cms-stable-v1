@@ -7,6 +7,9 @@
  *                                Switching off keeps the client's current
  *                                look; Reset is separate.
  *   Look    (branding.override)  change or reset the look for the client.
+ *                                Colours are one of the fixed colour schemes
+ *                                (defaults.presets); the codes can't be
+ *                                edited and the server refuses anything else.
  *
  * Shown only to staff holding one of the two permissions; without the other,
  * that half is read-only.
@@ -53,25 +56,6 @@ function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boo
         <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
       </button>
     </label>
-  );
-}
-
-function ColourField({ label, value, onChange, disabled, error }: {
-  label: string; value: string; onChange: (v: string) => void; disabled?: boolean; error?: string;
-}) {
-  return (
-    <div>
-      <div className="text-[10px] font-black text-[#667781] mb-1">{label}</div>
-      <div className="flex gap-1.5 items-center">
-        <input type="color" aria-label={`${label} picker`} disabled={disabled}
-          value={HEX.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toUpperCase())}
-          className="w-8 h-8 p-0 border border-[#E9EDEF] rounded-lg bg-white cursor-pointer disabled:cursor-default" />
-        <input className={`${INPUT} font-mono ${error ? "border-[#EF4444]" : ""}`} aria-label={label}
-          value={value} disabled={disabled} maxLength={7} placeholder="#RRGGBB"
-          onChange={(e) => onChange(e.target.value.trim().toUpperCase())} />
-      </div>
-      {error && <div className="text-[10px] text-[#B00020] mt-1">{error}</div>}
-    </div>
   );
 }
 
@@ -177,12 +161,13 @@ export function ClientBrandingCard({ clientUid, clientName }: { clientUid: strin
   };
 
   const saveLook = () => {
-    const local: FieldErrors = {};
-    if (!HEX.test(brand)) local.brand_color = "Enter the brand colour as #RRGGBB.";
-    if (!HEX.test(accent)) local.accent_color = "Enter the accent colour as #RRGGBB.";
-    if (Object.keys(local).length) { setFieldErrors(local); return; }
+    if (!branding) return;
+    // A scheme is its two colours together; send them only when it changed,
+    // so renaming alone works even for a client on colours from before schemes.
+    const schemeChanged = brand !== branding.look.brand_color || accent !== branding.look.accent_color;
     void run("look", () => setClientLook(clientUid, {
-      brand_color: brand, accent_color: accent, assistant_name: name.trim(),
+      ...(schemeChanged ? { brand_color: brand, accent_color: accent } : {}),
+      assistant_name: name.trim(),
     }), `Look saved for ${clientName}.`);
   };
 
@@ -286,28 +271,42 @@ export function ClientBrandingCard({ clientUid, clientName }: { clientUid: strin
               </div>
             </div>
 
-            {canOverride && (
-              <div className="flex gap-1.5 flex-wrap mt-2">
-                {branding.defaults.presets.map((p) => (
-                  <button key={p.name} type="button" title={p.name} disabled={busy !== null}
-                    onClick={() => { setBrand(p.brand_color); setAccent(p.accent_color); }}
-                    className="h-6 px-2 rounded-full border border-[#E9EDEF] bg-white text-[10px] font-black text-[#111B21] cursor-pointer flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: p.brand_color }} />
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: p.accent_color }} />
-                    {p.name}
+            <div className="text-[10px] font-black text-[#667781] mt-2 mb-1">Colour scheme</div>
+            <div className="flex flex-col gap-1" role="radiogroup" aria-label="Colour scheme">
+              {branding.defaults.presets.map((p) => {
+                const picked = p.brand_color.toUpperCase() === brand.toUpperCase()
+                  && p.accent_color.toUpperCase() === accent.toUpperCase();
+                return (
+                  <button key={`${p.brand_color}${p.accent_color}`} type="button" role="radio" aria-checked={picked}
+                    aria-label={`Colour scheme ${p.brand_color} and ${p.accent_color}`}
+                    disabled={!canOverride || busy !== null}
+                    onClick={() => { setBrand(p.brand_color); setAccent(p.accent_color); setFieldErrors({}); }}
+                    className={`w-full text-left rounded-lg border px-2 py-1.5 bg-white flex items-center gap-2 ${
+                      picked ? "border-[#128C7E] bg-[#F0FDF9]" : "border-[#E9EDEF]"} ${
+                      canOverride ? "cursor-pointer hover:border-[#CBD5E1]" : "cursor-default"}`}>
+                    <span className="w-6 h-6 rounded-md flex overflow-hidden border border-black/10 shrink-0">
+                      <span className="w-1/2 h-full" style={{ background: p.brand_color }} />
+                      <span className="w-1/2 h-full" style={{ background: p.accent_color }} />
+                    </span>
+                    <span className="flex-1 min-w-0 text-[11px] font-mono text-[#111B21]">{p.brand_color} · {p.accent_color}</span>
+                    {picked && <span className="text-[#128C7E] text-[12px] font-black shrink-0" aria-hidden>✓</span>}
                   </button>
-                ))}
+                );
+              })}
+            </div>
+            {!branding.defaults.presets.some((p) => p.brand_color.toUpperCase() === brand.toUpperCase()
+                && p.accent_color.toUpperCase() === accent.toUpperCase()) && (
+              <div className="text-[10px] text-[#92400E] mt-1">
+                This client's current colours are not one of the schemes. They stay until a scheme is chosen.
               </div>
             )}
-
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              <ColourField label="Brand colour" value={brand} onChange={setBrand} disabled={!canOverride} error={fieldErrors.brand_color} />
-              <ColourField label="Accent colour" value={accent} onChange={setAccent} disabled={!canOverride} error={fieldErrors.accent_color} />
-            </div>
+            {(fieldErrors.brand_color || fieldErrors.accent_color) && (
+              <div className="text-[10px] text-[#B00020] mt-1">{fieldErrors.brand_color ?? fieldErrors.accent_color}</div>
+            )}
             <div className="mt-2">
               <div className="text-[10px] font-black text-[#667781] mb-1">Assistant name</div>
               <input className={`${INPUT} ${fieldErrors.assistant_name ? "border-[#EF4444]" : ""}`} aria-label="Assistant name"
-                value={name} maxLength={24} disabled={!canOverride}
+                value={name} maxLength={35} disabled={!canOverride}
                 placeholder={branding.defaults.assistant_name} onChange={(e) => setName(e.target.value)} />
               {fieldErrors.assistant_name && <div className="text-[10px] text-[#B00020] mt-1">{fieldErrors.assistant_name}</div>}
             </div>

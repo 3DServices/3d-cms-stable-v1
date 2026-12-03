@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { createUser, getAllRoles, getAllClients } from "../../../../api";
-import type { RbacRole, Client } from "../../../../api";
+import { createUser, getAllRoles, getAllClients, getClientTeam, getCustomerRoles } from "../../../../api";
+import type { RbacRole, Client, CustomerRole } from "../../../../api";
+import { isCustomerRole } from "../../customerRoles";
 import { useAuth } from "../../../../auth/AuthContext";
 import { MSection, Field, StepSuccessBanner, ErrorBanner, INPUT_CLS, SELECT_CLS, BTN_PRIMARY } from "./WizardShared";
 
@@ -28,6 +29,9 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
   const [clientsLoading, setClientsLoading] = useState(false);
 
   const [roles, setRoles] = useState<RbacRole[]>([]);
+  // OLIWA team roles, for Customer logins (fixed by the platform, not in roles)
+  const [customerRoles, setCustomerRoles] = useState<CustomerRole[]>([]);
+  const [customerRole, setCustomerRole] = useState("customer_tracker");
   const [rolesLoading, setRolesLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,29 +42,29 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
     setRolesLoading(true);
     getAllRoles("engine")
       .then((res) => {
-        setRoles(res.data);
+        // Staff roles only: customer roles are offered for Customer logins.
+        const staffRoles = (res.data ?? []).filter((r) => !isCustomerRole(r.role_name));
+        setRoles(staffRoles);
         // Set default role: pre-selected from previous step, or first available
         if (preSelectedRoleName) {
           setAssignedRole(preSelectedRoleName);
-        } else if (res.data.length > 0 && !assignedRole) {
-          setAssignedRole(res.data[0].role_name);
+        } else if (staffRoles.length > 0 && !assignedRole) {
+          setAssignedRole(staffRoles[0].role_name);
         }
       })
       .catch(() => {})
       .finally(() => setRolesLoading(false));
+    getCustomerRoles()
+      .then((res) => setCustomerRoles(res.data ?? []))
+      .catch(() => {});
   }, []);
 
-  // Fetch clients when account type is "Customer" and auto-select the customer_tracker role
+  // Fetch clients when account type is "Customer"
   useEffect(() => {
     if (accountType !== "Customer") {
       setClients([]);
       setOrganization("");
       return;
-    }
-    // Auto-select the customer_tracker role for Customer accounts
-    const customerRole = roles.find((r) => r.role_name === "customer_tracker");
-    if (customerRole) {
-      setAssignedRole(customerRole.role_name);
     }
     setClientsLoading(true);
     getAllClients()
@@ -71,7 +75,22 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
       })
       .catch(() => {})
       .finally(() => setClientsLoading(false));
-  }, [accountType, roles]);
+  }, [accountType]);
+
+  // A company's first login is its Original login; anyone added after that
+  // starts as a Viewer. Staff can pick another role before creating.
+  useEffect(() => {
+    if (accountType !== "Customer" || !organization) return;
+    let live = true;
+    getClientTeam(organization)
+      .then((res) => { if (live) setCustomerRole((res.data?.members ?? []).length === 0 ? "customer_tracker" : "client_viewer"); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [accountType, organization]);
+
+  const isCustomer = accountType === "Customer";
+  const roleToCreate = isCustomer ? customerRole : assignedRole;
+  const chosenCustomerRole = customerRoles.find((r) => r.role === customerRole);
 
   async function handleSubmit() {
     if (!accountName.trim() || !username.trim() || !email.trim() || !password.trim()) return;
@@ -87,7 +106,7 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
         account_name: accountName.trim(),
         username: username.trim(),
         account_type: accountType === "Customer" ? "client" : accountType,
-        assigned_role: assignedRole,
+        assigned_role: roleToCreate,
         email: email.trim(),
         password,
         root_account: rootAccount,
@@ -98,7 +117,7 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
       if (mode === "full") {
         setSuccess(`User "${accountName.trim()}" created successfully.`);
       } else {
-        setSuccess(`User "${accountName.trim()}" created successfully with role "${assignedRole}".`);
+        setSuccess(`User "${accountName.trim()}" created successfully with role "${isCustomer ? chosenCustomerRole?.label ?? roleToCreate : roleToCreate}".`);
       }
       onSuccess(uid);
     } catch (err: any) {
@@ -109,7 +128,7 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
   }
 
   const canSubmit = accountName.trim() && username.trim() && email.trim() && password.trim()
-    && assignedRole && !submitting
+    && roleToCreate && !submitting
     && (accountType !== "Customer" || organization);
 
   return (
@@ -153,22 +172,27 @@ export function StepUser({ preSelectedRoleName, onSuccess, onClose, onNext, mode
               </select>
             </Field>
             <Field label="Assigned Role" required>
-              {rolesLoading ? (
+              {isCustomer ? (
+                customerRoles.length === 0 ? (
+                  <div className="w-full h-9 px-3 rounded-lg border border-[#E9EDEF] text-[12px] text-[#667781] bg-white flex items-center">Loading roles...</div>
+                ) : (
+                  <select value={customerRole} onChange={(e) => setCustomerRole(e.target.value)} className={SELECT_CLS}>
+                    {customerRoles.map((r) => (
+                      <option key={r.role} value={r.role}>{r.label}</option>
+                    ))}
+                  </select>
+                )
+              ) : rolesLoading ? (
                 <div className="w-full h-9 px-3 rounded-lg border border-[#E9EDEF] text-[12px] text-[#667781] bg-white flex items-center">Loading roles...</div>
               ) : (
                 <select value={assignedRole} onChange={(e) => setAssignedRole(e.target.value)} className={SELECT_CLS}>
-                  {(accountType === "Customer"
-                    ? /* Show customer_tracker first, then the rest */
-                      [...roles].sort((a, b) =>
-                        a.role_name === "customer_tracker" ? -1 : b.role_name === "customer_tracker" ? 1 : 0
-                      )
-                    : roles
-                  ).map((r) => (
-                    <option key={r.role_uid} value={r.role_name}>
-                      {r.role_name}{accountType === "Customer" && r.role_name === "customer_tracker" ? " (Recommended)" : ""}
-                    </option>
+                  {roles.map((r) => (
+                    <option key={r.role_uid} value={r.role_name}>{r.role_name}</option>
                   ))}
                 </select>
+              )}
+              {isCustomer && chosenCustomerRole && (
+                <div className="text-[10px] text-[#667781] mt-1">{chosenCustomerRole.description}</div>
               )}
             </Field>
             <Field label="Billing Type" required>

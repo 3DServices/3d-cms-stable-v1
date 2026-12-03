@@ -114,6 +114,10 @@ export type {
   UpdatePermissionRequest,
   DeletePermissionRequest,
   RbacStats,
+  CustomerRole,
+  ClientTeamMember,
+  ClientTeam,
+  ClientTeamSummary,
 } from "./rbac.types";
 
 export type {
