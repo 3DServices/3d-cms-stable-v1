@@ -8,7 +8,11 @@ import { usePermissions } from "../../auth/PermissionsContext";
 import { useAuth } from "../../auth/AuthContext";
 
 /** Each sidebar item can optionally require a permission to be visible. */
-export interface SidebarItem { key: string; label: string; path?: string; permission?: string; }
+export interface SidebarItem {
+  key: string; label: string; path?: string; permission?: string;
+  /** Optional: visible with any one of these instead of `permission`. */
+  anyPermission?: string[];
+}
 interface SidebarTip  { title: string; body: string; }
 interface SidebarProps {
   title?:    string;
@@ -29,6 +33,7 @@ const DEFAULT_ITEMS: SidebarItem[] = [
   { key: "gatehouse",          label: "Fleet Monitoring",       path: "/gatehouse",         permission: "gatehouse.view" },
   { key: "alarms-factory",     label: "Alarm Center",           path: "/alarms-factory",    permission: "alarms.view" },
   { key: "tenant-tower",       label: "Tenants",                path: "/tenant-tower",      permission: "tenants.view" },
+  { key: "client-monitor",     label: "Driver & Fuel Monitor",  path: "/client-monitor",    anyPermission: ["drivers.monitor", "fuel.monitor"] },
   // { key: "billing-invoicing",  label: "Billing & Invoicing", path: "/billing-invoicing", permission: "billing.view" },
   // { key: "asset-digital-twin", label: "Asset Digital Twin",  path: "/asset-digital-twin", permission: "assets.view" },
 
@@ -70,14 +75,16 @@ export function Sidebar({
   open     = false,
 }: SidebarProps) {
   const navigate = useNavigate();
-  const { hasPermission, loading } = usePermissions();
+  const { hasPermission, hasAnyPermission, loading } = usePermissions();
   const { logout } = useAuth();
 
   // While permissions are loading, show all items in disabled state to prevent layout shift
   const visibleItems = loading
     ? items
-    : items.filter(
-        (item) => !item.permission || hasPermission(item.permission),
+    : items.filter((item) =>
+        item.anyPermission?.length
+          ? hasAnyPermission(item.anyPermission)
+          : !item.permission || hasPermission(item.permission),
       );
 
   const handleLogout = () => {

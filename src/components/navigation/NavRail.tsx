@@ -14,7 +14,7 @@ export interface NavRailItem { key: string; glyph: string; label: string; path?:
 interface NavRailProps { items?: NavRailItem[]; }
 
 export function NavRail({ items }: NavRailProps) {
-  const { hasPermission, loading } = usePermissions();
+  const { hasPermission, hasAnyPermission, loading } = usePermissions();
 
   // Derive items from the module registry, filtered by the user's permissions
   const visibleItems: NavRailItem[] = items ?? getModulesForNavRail()
@@ -23,6 +23,7 @@ export function NavRail({ items }: NavRailProps) {
       if (!m.viewPermission) return true;
       // While permissions are loading, show all items (avoid flash of empty nav)
       if (loading) return true;
+      if (m.anyViewPermission?.length) return hasAnyPermission(m.anyViewPermission);
       return hasPermission(m.viewPermission);
     })
     .map((m) => ({

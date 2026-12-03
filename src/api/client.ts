@@ -286,3 +286,13 @@ export function patch<T>(path: string, body: unknown, opts?: RequestOptions) {
 export function del<T>(path: string, body?: unknown, opts?: RequestOptions) {
   return request<T>("DELETE", path, body, opts);
 }
+
+/** GET a file (e.g. a photo) with the same sign-in and 401 handling; null when there is none (404). */
+export async function getBlob(path: string, opts?: RequestOptions): Promise<Blob | null> {
+  const response = await baseFetch("GET", path, undefined, opts);
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new ApiError(`GET ${path} failed`, response.status, response.statusText);
+  }
+  return response.blob();
+}

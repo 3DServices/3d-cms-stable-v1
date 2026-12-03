@@ -51,6 +51,8 @@ export interface ModuleDef {
   route?: string;
   /** Permission required to view this module. Absent => no guard (e.g. landing). */
   viewPermission?: string;
+  /** Optional: any one of these permissions opens the module (viewPermission is then one of them). */
+  anyViewPermission?: string[];
   /** Grouping for sidebar / future Role Creator section ordering. */
   group: ModuleGroup;
   /** Include in the primary vertical nav rail. */
@@ -270,6 +272,21 @@ const BUILT_MODULES: ModuleDef[] = [
     showInNavRail: true,
     showInSidebar: true,
     catalogModuleName: "Dealer Branding & White-Label",
+  },
+  {
+    // Staff watch every client's drivers and fuel refills (read-only),
+    // with alerts in the top bar (navas-core-apis staff_monitor.py).
+    id: "client-monitor",
+    name: "Driver & Fuel Monitor",
+    navLabel: "Driver & Fuel Monitor",
+    navGlyph: "⛽",
+    route: "/client-monitor",
+    viewPermission: "drivers.monitor",
+    anyViewPermission: ["drivers.monitor", "fuel.monitor"],
+    group: "platform",
+    showInNavRail: true,
+    showInSidebar: true,
+    catalogModuleName: "Drivers",
   },
   {
     id: "asset-digital-twin",

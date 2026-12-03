@@ -44,6 +44,7 @@ import { MoneyPage }            from "../features/money";
 import { ProtocolPage }         from "../features/protocol";
 import { FirmwarePage }         from "../features/firmware";
 import { SimPage }             from "../features/sim";
+import { ClientMonitorPage, MonitorAlertsProvider } from "../features/client-monitor";
 
 import { AssetDigitalTwinPage }  from "../features/asset-digital-twin";
 import { ProductsPage }          from "../features/products";
@@ -59,6 +60,7 @@ export default function App() {
     <AuthProvider>
     <PermissionsProvider>
     <WaswaProvider>
+    <MonitorAlertsProvider>
     <div className="h-dvh flex flex-col bg-[#F0F2F5] overflow-hidden w-full">
       <TopBar />
       <StatusStrip />
@@ -78,6 +80,7 @@ export default function App() {
           <Route path="/gatehouse"      element={<ProtectedRoute permission="gatehouse.view"><GatehousePage /></ProtectedRoute>} />
           <Route path="/alarms-factory" element={<ProtectedRoute permission="alarms.view"><AlarmFactoryPage /></ProtectedRoute>} />
           <Route path="/tenant-tower"   element={<ProtectedRoute permission="tenants.view"><TenantTowerPage /></ProtectedRoute>} />
+          <Route path="/client-monitor" element={<ProtectedRoute permission="drivers.monitor" anyOf={["drivers.monitor", "fuel.monitor"]}><ClientMonitorPage /></ProtectedRoute>} />
           <Route path="/billing-invoicing" element={<ProtectedRoute permission="billing.view"><BillingInvoicingPage /></ProtectedRoute>} />
           <Route path="/money"            element={<ProtectedRoute permission="money.view"><MoneyPage /></ProtectedRoute>} />
           <Route path="/protocol"         element={<ProtectedRoute permission="protocol.view"><ProtocolPage /></ProtectedRoute>} />
@@ -109,6 +112,7 @@ export default function App() {
         Kafka lag 4.8s • Redis p95 3ms • Cassandra p95 27ms • SSE clients 2.1k • Uptime 99.82%
       </footer>
     </div>
+    </MonitorAlertsProvider>
     </WaswaProvider>
     </PermissionsProvider>
     </AuthProvider>

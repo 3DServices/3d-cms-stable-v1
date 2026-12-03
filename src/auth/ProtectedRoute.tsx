@@ -17,11 +17,14 @@ import { usePermissions } from "./PermissionsContext";
 interface ProtectedRouteProps {
   /** The permission string required to access this route (e.g. "audit.view") */
   permission: string;
+  /** Optional: any one of these opens the route instead (permission is then only named in the message). */
+  anyOf?: string[];
   children: ReactNode;
 }
 
-export function ProtectedRoute({ permission, children }: ProtectedRouteProps) {
-  const { hasPermission, loading } = usePermissions();
+export function ProtectedRoute({ permission, anyOf, children }: ProtectedRouteProps) {
+  const { hasPermission, hasAnyPermission, loading } = usePermissions();
+  const allowed = anyOf && anyOf.length > 0 ? hasAnyPermission(anyOf) : hasPermission(permission);
 
   if (loading) {
     return (
@@ -34,7 +37,7 @@ export function ProtectedRoute({ permission, children }: ProtectedRouteProps) {
     );
   }
 
-  if (!hasPermission(permission)) {
+  if (!allowed) {
     return (
       <div className="flex-1 flex items-center justify-center bg-[#F0F2F5]">
         <div className="bg-white rounded-xl border border-[#E9EDEF] p-8 max-w-md text-center shadow-sm">
@@ -43,7 +46,7 @@ export function ProtectedRoute({ permission, children }: ProtectedRouteProps) {
             Access Denied
           </h2>
           <p className="text-[13px] text-[#667781] mb-4">
-            You do not have the <strong>{permission}</strong> permission
+            You do not have the <strong>{anyOf?.length ? anyOf.join(" or ") : permission}</strong> permission
             required to view this page.
           </p>
           <p className="text-[12px] text-[#667781]">

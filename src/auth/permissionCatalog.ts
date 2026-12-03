@@ -79,6 +79,9 @@ export const PERMISSION_CATALOG = {
     "can_manage_driver_documents", "can_export_driver_data", "can_bulk_manage_drivers",
     "can_view_driver_fatigue_data", "can_manage_driver_training_record",
     "can_configure_driver_coaching", "can_view_driver_compliance_status",
+    // Staff: every client's drivers and driver alerts, read-only
+    // (navas-core-apis staff_monitor.py, migration 068).
+    "drivers.monitor",
   ],
   "E-Shop & Bundle Builder": [
     "can_browse_eshop", "can_purchase_eshop_item", "can_manage_eshop_catalog",
@@ -91,6 +94,9 @@ export const PERMISSION_CATALOG = {
     "can_view_fuel_efficiency_report", "can_freeze_fuel_card", "can_configure_fuel_limits",
     "can_assign_fuel_card", "can_view_fuel_audit_report", "can_manage_bulk_fuel_tanks",
     "can_export_fuel_data", "can_view_fuel_reconciliation", "can_configure_fuel_station_approvals",
+    // Staff: every client's fuel refills and fuel alerts, read-only
+    // (navas-core-apis staff_monitor.py, migration 068).
+    "fuel.monitor",
   ],
   "Geo-Zones & POIs": [
     "can_create_geofence", "can_edit_geofence", "can_delete_geofence", "can_view_geofence",

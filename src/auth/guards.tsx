@@ -72,7 +72,7 @@ export function ModuleRouteGuard({
   }
 
   return (
-    <ProtectedRoute permission={mod.viewPermission}>{children}</ProtectedRoute>
+    <ProtectedRoute permission={mod.viewPermission} anyOf={mod.anyViewPermission}>{children}</ProtectedRoute>
   );
 }
 

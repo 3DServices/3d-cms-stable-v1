@@ -84,6 +84,11 @@ export const ENDPOINTS = {
   BRANDING: {
     CLIENT: "/branding/clients", // append /{client_uid} (GET, PUT, DELETE) | /{client_uid}/control (PUT)
   },
+  MONITOR: {
+    OVERVIEW: "/staff/monitor/overview",
+    ALERTS:   "/staff/monitor/alerts",
+    CLIENT:   "/staff/monitor/clients", // append /{client_uid}/drivers | /scorecards | /fuel/issues | /fuel/summary
+  },
   CLIENTS: {
     CREATE:      "/clients/create",
     GET_ALL:     "/clients/all",

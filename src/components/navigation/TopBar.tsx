@@ -12,6 +12,7 @@ import React, { useEffect, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import { getRaw } from "../../api/client";
 import { ENDPOINTS } from "../../api/endpoints";
+import { MonitorAlertBell } from "../../features/client-monitor";
 
 // ── Pill variant map ────────────────────────────────────────────────────────
 const pillVariant: Record<string, string> = {
@@ -96,6 +97,9 @@ export function TopBar({
 
       {/* RBAC / user */}
       <div className="flex items-center gap-2 ml-auto shrink-0">
+        {/* Driver & fuel alerts: only for staff with drivers.monitor or fuel.monitor */}
+        <MonitorAlertBell />
+
         {rolePills.map((r) => (
           <span
             key={r.label}

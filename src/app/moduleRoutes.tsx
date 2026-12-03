@@ -43,6 +43,7 @@ import { VebaPage }             from "../features/veba";
 import { AIWorkloadsPage }      from "../features/ai-workloads";
 import { RbacPage }             from "../features/rbac";
 import { AuditPage }            from "../features/audit";
+import { ClientMonitorPage }    from "../features/client-monitor";
 
 // ── Module-id → page element map ─────────────────────────────────────────────
 
@@ -63,6 +64,7 @@ const MODULE_ELEMENTS: Record<string, ReactElement> = {
   "payments":           <PaymentsPage />,
   "money":              <MoneyPage />,
   "tenant-tower":       <TenantTowerPage />,
+  "client-monitor":     <ClientMonitorPage />,
   "asset-digital-twin": <AssetDigitalTwinPage />,
   "veba":               <VebaPage />,
   "ai-workloads":       <AIWorkloadsPage />,
