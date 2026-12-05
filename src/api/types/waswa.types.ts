@@ -112,6 +112,12 @@ export interface WaswaConversationRow {
   messages: number;
   first_question: string | null;
   flags: number;
+  /** The company the login belongs to; null for 3D Services staff. */
+  client_name?: string | null;
+  /** The login's display name or username. */
+  user_name?: string | null;
+  /** A 3D Services staff login rather than a client's. */
+  is_staff?: boolean;
 }
 
 export interface WaswaMessageFeedback {
@@ -148,6 +154,12 @@ export interface WaswaConversation {
   started_at: string;
   last_activity_at: string;
   messages: WaswaMessage[];
+  /** The company the login belongs to; null for 3D Services staff. */
+  client_name?: string | null;
+  /** The login's display name or username. */
+  user_name?: string | null;
+  /** A 3D Services staff login rather than a client's. */
+  is_staff?: boolean;
 }
 
 export interface WaswaDecision {

@@ -137,8 +137,11 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
   const mayEdit = !answer || status === "approved" || isAuthor || isAdmin;
   const editable = mayEdit && !loadingAnswer && (!answer || ["draft", "rejected", "pending", "approved"].includes(status ?? ""));
   const approvedByMe = !!myAccountUid && !!answer?.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid);
-  // A policy correction is confirmed by someone other than its author.
-  const mayConfirm = canApprove && !(isAuthor && answer?.sensitivity === "policy");
+  // A policy correction is confirmed by someone other than its author,
+  // unless the author is an administrator.
+  const mayConfirm = canApprove && !(isAuthor && !isAdmin && answer?.sensitivity === "policy");
+  // Administrators approve corrections themselves, their own included.
+  const mayDecide = canApprove && (!isAuthor || isAdmin);
   const dirty = !!answer && (Object.keys(formFrom(answer)) as (keyof WaswaAnswerInput)[])
     .some((k) => (form[k] ?? "") !== (formFrom(answer)[k] ?? ""));
   const due = answer?.review_due && new Date(answer.review_due) <= new Date();
@@ -170,7 +173,7 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
           {dirty ? "Save & submit for approval" : "Submit for approval"}
         </Btn>
       )}
-      {answer?.status === "pending" && canApprove && !isAuthor && (
+      {answer?.status === "pending" && mayDecide && (
         <>
           <Btn kind="danger" disabled={busy || !decisionNote.trim()}
             onClick={() => run("Rejected.", () => decideWaswaAnswer(answer.answer_uid, "reject", decisionNote))}>
@@ -200,7 +203,7 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
         <div className="flex flex-wrap items-center gap-1.5">
           <Pill tone={statusTone[answer.status]}>{answer.status}</Pill>
           <Pill tone={answer.sensitivity === "policy" ? "red" : "grey"}>
-            {answer.sensitivity === "policy" ? "Policy · 2 approvers" : "Routine · 1 approver"}
+            {answer.sensitivity === "policy" ? "Policy · an administrator or 2 approvers" : "Routine · 1 approver"}
           </Pill>
           <Pill tone={answer.audience === "everyone" ? "teal" : "blue"}>
             {answer.audience === "everyone" ? "Customers + staff" : "Staff only"}
@@ -216,11 +219,11 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
       {answer?.needs_recheck && (
         <Notice tone="amber"><b>Recheck needed:</b> {answer.recheck_reason}</Notice>
       )}
-      {answer?.status === "pending" && isAuthor && (
+      {answer?.status === "pending" && isAuthor && !isAdmin && (
         <Notice>You wrote this, so someone else has to approve it.</Notice>
       )}
       {answer?.status === "pending" && approvedByMe && (
-        <Notice>You have approved this. It needs {answer.approvals_required} different approvers.</Notice>
+        <Notice>You have approved this. It needs {answer.approvals_required} different approvers, or an administrator's approval.</Notice>
       )}
       {answer && !mayEdit && answer.status !== "retired" && (
         <Notice>Only the author or an administrator can edit this. Reject it with a note, or write your own.</Notice>

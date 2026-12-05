@@ -46,7 +46,7 @@ import { AnswerEditor, type AnswerPrefill } from "./AnswerEditor";
 import { ConversationView } from "./ConversationView";
 import { DocumentsTab } from "./DocumentsTab";
 import { Btn, ConfirmAction, Empty, Notice, Pill } from "./parts";
-import { day, errText, inputCls, kindLabel, statusTone, when } from "./format";
+import { day, errText, inputCls, kindLabel, ownerLabel, statusTone, when } from "./format";
 
 type Tab = "queue" | "answers" | "conversations" | "documents";
 
@@ -108,8 +108,8 @@ export function AIWorkloadsPage() {
   const [apiMissing, setApiMissing] = useState<number | null>(null);
   const perms = summary?.you.permissions ?? [];
   const canApprove = perms.includes("waswa.approve");
-  // Administrators may approve a document they uploaded themselves; everyone
-  // else still needs a second person. The server decides — this only mirrors
+  // Administrators may approve their own corrections and the documents they
+  // uploaded; everyone else still needs a second person. The server decides — this only mirrors
   // it so the console doesn't offer a button that would be refused.
   const canSelfApprove = canApprove && summary?.you.can_self_approve === true;
   // can_self_approve is the server's is_admin: admins may edit others' drafts.
@@ -256,7 +256,7 @@ export function AIWorkloadsPage() {
       case "approval":
         return (
           <>
-            {canApprove && !mine(item.owner) && (
+            {canApprove && (!mine(item.owner) || canSelfApprove) && (
               <>
                 <Btn kind="primary" disabled={busy}
                   onClick={() => act(row, () => decideWaswaAnswer(item.item_uid, "approve"), `Approval recorded for ${short(item.title)}.`)}>
@@ -272,10 +272,10 @@ export function AIWorkloadsPage() {
       case "recheck":
         return (
           <>
-            {/* The server refuses the author of a policy correction; queue rows
-                don't say which kind this is, so the author confirms from the
-                editor, which does. */}
-            {canApprove && !mine(item.owner) && (
+            {/* The server refuses a non-administrator author of a policy
+                correction; queue rows don't say which kind this is, so such an
+                author confirms from the editor, which does. */}
+            {canApprove && (!mine(item.owner) || canSelfApprove) && (
               <Btn kind="primary" disabled={busy}
                 onClick={() => act(row, () => confirmWaswaAnswer(item.item_uid), `${short(item.title)} confirmed; review date moved on.`)}>
                 Still correct
@@ -320,7 +320,7 @@ export function AIWorkloadsPage() {
             Submit
           </Btn>
         )}
-        {a.status === "pending" && canApprove && !isAuthor
+        {a.status === "pending" && canApprove && (!isAuthor || canSelfApprove)
           && !a.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid) && (
           <>
             <Btn kind="primary" disabled={busy}
@@ -604,7 +604,7 @@ export function AIWorkloadsPage() {
                 <button onClick={() => setConvView({ open: true, uid: c.conversation_uid })}
                   className="min-w-0 flex-1 text-left bg-transparent border-none p-0 cursor-pointer">
                   <div className="text-[12px] font-extrabold text-[#111B21] truncate">{c.first_question || "(no question)"}</div>
-                  <div className="text-[11px] text-[#667781]">Account {c.account_uid} · {c.messages} {c.messages === 1 ? "message" : "messages"}</div>
+                  <div className="text-[11px] text-[#667781]" title={c.account_uid}>{ownerLabel(c)} · {c.messages} {c.messages === 1 ? "message" : "messages"}</div>
                 </button>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Pill tone="blue">{c.surface}</Pill>

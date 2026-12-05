@@ -9,7 +9,7 @@ import { getWaswaConversation, resolveWaswaFeedback } from "../../api/services/w
 import type { WaswaConversation, WaswaEvidence, WaswaMessage, WaswaMessageFeedback, WaswaResolution } from "../../api/types";
 import type { AnswerPrefill } from "./AnswerEditor";
 import { Btn, Notice, Pill, SidePanel } from "./parts";
-import { errText, inputCls, statusTone, when } from "./format";
+import { errText, inputCls, ownerLabel, statusTone, when } from "./format";
 
 interface Props {
   open: boolean;
@@ -99,7 +99,7 @@ export function ConversationView({ open, conversationUid, focusMessageUid, onClo
       {conv && (
         <div className="flex flex-wrap gap-1.5 text-[11px] text-[#667781] items-center">
           <Pill tone="blue">{conv.surface}</Pill>
-          <span>Account {conv.account_uid}</span>
+          <span title={conv.account_uid}>{ownerLabel(conv)}</span>
           <span>· started {when(conv.started_at)}</span>
         </div>
       )}

@@ -52,3 +52,17 @@ export const kindLabel: Record<string, { label: string; tone: Tone }> = {
 export const inputCls =
   "w-full rounded-lg border border-[#E9EDEF] bg-[#F8F9FA] px-2.5 py-2 text-[12px] outline-none focus:border-[#128C7E] disabled:opacity-60";
 
+
+/** Who a conversation belongs to, e.g. "Acme Ltd · Jane", or
+ *  "3D Services staff · Peter". Falls back to the account ID when the login
+ *  could not be found. */
+export function ownerLabel(c: {
+  account_uid: string;
+  client_name?: string | null;
+  user_name?: string | null;
+  is_staff?: boolean;
+}): string {
+  const company = c.client_name || (c.is_staff ? "3D Services staff" : null);
+  const parts = [company, c.user_name].filter(Boolean);
+  return parts.length ? parts.join(" · ") : `Account ${c.account_uid}`;
+}
