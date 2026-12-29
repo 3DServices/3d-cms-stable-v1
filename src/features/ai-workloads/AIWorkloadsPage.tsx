@@ -321,7 +321,7 @@ export function AIWorkloadsPage() {
           </Btn>
         )}
         {a.status === "pending" && canApprove && (!isAuthor || canSelfApprove)
-          && !a.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid) && (
+          && !a.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid && d.current !== false) && (
           <>
             <Btn kind="primary" disabled={busy}
               onClick={() => act(row, () => decideWaswaAnswer(a.answer_uid, "approve"), `Approval recorded for ${q}.`)}>

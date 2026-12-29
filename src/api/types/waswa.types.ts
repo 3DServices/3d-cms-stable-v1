@@ -167,6 +167,9 @@ export interface WaswaDecision {
   decision: "approve" | "reject";
   note: string | null;
   at: string;
+  /** Made on the current submission. false = an earlier round (before a
+   * rejection and resubmission): kept as history, no longer counted. */
+  current?: boolean;
 }
 
 export interface WaswaAnswer {

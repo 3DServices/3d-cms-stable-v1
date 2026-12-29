@@ -136,7 +136,10 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
   // (anyone may start a new version of an approved one).
   const mayEdit = !answer || status === "approved" || isAuthor || isAdmin;
   const editable = mayEdit && !loadingAnswer && (!answer || ["draft", "rejected", "pending", "approved"].includes(status ?? ""));
-  const approvedByMe = !!myAccountUid && !!answer?.decisions?.some((d) => d.decision === "approve" && d.by === myAccountUid);
+  // Only this submission's approvals: after a rejection and resubmission an
+  // earlier approval no longer counts, so its approver may approve again.
+  const approvedByMe = !!myAccountUid && !!answer?.decisions?.some(
+    (d) => d.decision === "approve" && d.by === myAccountUid && d.current !== false);
   // A policy correction is confirmed by someone other than its author,
   // unless the author is an administrator.
   const mayConfirm = canApprove && !(isAuthor && !isAdmin && answer?.sensitivity === "policy");
@@ -287,9 +290,10 @@ export function AnswerEditor({ open, answerUid, prefill, canApprove, isAdmin, my
         <div className="flex flex-col gap-1.5">
           <div className="text-[11px] font-extrabold text-[#111B21]">Decisions</div>
           {answer.decisions.map((d, i) => (
-            <div key={i} className="text-[11px] text-[#667781]">
-              <Pill tone={d.decision === "approve" ? "green" : "red"}>{d.decision}</Pill>{" "}
+            <div key={i} className={`text-[11px] text-[#667781] ${d.current === false ? "opacity-60" : ""}`}>
+              <Pill tone={d.current === false ? "grey" : d.decision === "approve" ? "green" : "red"}>{d.decision}</Pill>{" "}
               {d.by} · {when(d.at)}{d.note ? ` — ${d.note}` : ""}
+              {d.current === false && " · earlier submission, no longer counted"}
             </div>
           ))}
         </div>
